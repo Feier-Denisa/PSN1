@@ -1,0 +1,91 @@
+#include <LiquidCrystal.h>
+
+LiquidCrystal lcd(12, 11, 5, 4, 3, 2);
+
+const int sensorPin = A0;
+
+// Variabile pentru ceas 
+volatile int hours = 10;
+volatile int minutes = 0;
+volatile int seconds = 0;
+volatile bool updateFlag = false;
+
+void setup() {
+  // Inițializare afișaj LCD 16x2
+  lcd.begin(16, 2);
+  
+  setupTimer1();
+}
+
+void loop() {
+  if (updateFlag) {
+    updateFlag = false;
+
+    // Citirea temperaturii de la senzorul TMP36 folosind convertorul ADC
+    int adcValue = analogRead(sensorPin);
+    
+    // Conversia valorii ADC în tensiune (volți)
+    float voltage = (adcValue / 1024.0) * 5.0;
+    
+    // Calculul temperaturii în grade Celsius pentru TMP36
+    float temperature = (voltage - 0.5) * 100.0;
+    
+    // Rotunjirea la cel mai apropiat număr întreg
+    int roundedTemp = round(temperature);
+
+    // Afișarea temperaturii cu valoarea rotunjita pe primul rând al LCD-ului
+    lcd.setCursor(0, 0);
+    lcd.print("Temp = ");
+    lcd.print(roundedTemp);
+    lcd.print("'");        
+    lcd.print("C   ");
+
+    // Afișarea orei actualizate pe al doilea rând al LCD-ului
+    lcd.setCursor(0, 1);
+    lcd.print("Ora ");
+    if (hours < 10) lcd.print("0");
+    lcd.print(hours);
+    lcd.print(":");
+    if (minutes < 10) lcd.print("0");
+    lcd.print(minutes);
+    lcd.print(":");
+    if (seconds < 10) lcd.print("0");
+    lcd.print(seconds);
+  }
+}
+
+void setupTimer1() {
+  noInterrupts();           
+  
+  TCCR1A = 0;               
+  TCCR1B = 0;
+  TCNT1  = 0;               
+  
+  // Setarea valorii pentru registrul OCR1A pentru exact 1 secundă:
+  // Frecvența procesorului = 16 MHz, Prescaler = 1024 => 16000000 / 1024 = 15625 Hz.
+  // Numărăm de la 0 la 15624 -> OCR1A = 15624.
+  OCR1A = 15624;            
+  
+  TCCR1B |= (1 << WGM12);   
+  TCCR1B |= (1 << CS12) | (1 << CS10); 
+  
+  TIMSK1 |= (1 << OCIE1A);  
+  
+  interrupts();             
+}
+
+ISR(TIMER1_COMPA_vect) {
+  seconds++;
+  if (seconds >= 60) {
+    seconds = 0;
+    minutes++;
+    if (minutes >= 60) {
+      minutes = 0;
+      hours++;
+      if (hours >= 24) {
+        hours = 0;
+      }
+    }
+  }
+  updateFlag = true; 
+}
